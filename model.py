@@ -33,8 +33,13 @@ class MiniPLEConfig:
     max_seq_len: int = 2_048
 
     n_layers: int = 18
-    d_model: int = 640
-    d_ff: int = 3_072
+    # Original baseline architecture
+    # d_model: int = 640
+    # d_ff: int = 3_072
+
+    # Combined architecture experiment
+    d_model: int = 704
+    d_ff: int = 3_584
 
     n_heads: int = 8
     n_kv_heads: int = 2
@@ -44,7 +49,8 @@ class MiniPLEConfig:
     global_nope: bool = True  # Local layers keep RoPE; global layers omit it.
 
     # Gemma-4-inspired per-layer token memory.
-    ple_dim: int = 64
+    # ple_dim: int = 64
+    ple_dim: int = 48
 
     dropout: float = 0.0
     rope_base: float = 10_000.0

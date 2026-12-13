@@ -219,6 +219,14 @@ def parse_args():
 
     p.add_argument("--seed", type=int, default=1337)
     p.add_argument("--resume", type=Path, default=None)
+
+    p.add_argument(
+        "--pilot-steps",
+        type=int,
+        default=None,
+        help="Stop training early after this many optimizer updates"
+    )
+
     return p.parse_args()
 
 
@@ -774,7 +782,16 @@ def main():
                 args={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
                 model_config=asdict(cfg), schedule=schedule)
 
-    for step in range(start_step, total_steps):
+
+#added code here
+    end_step = total_steps
+    if args.pilot_steps is not None:
+        if not start_step < args.pilot_steps <= total_steps:
+            raise ValueError("Invalid pilot step limit")
+
+        end_step = args.pilot_steps
+#ends here
+    for step in range(start_step, end_step):
         lr_stage = "stable" if step < stage1_steps else "decay"
         if step < mix_start_steps:
             data_stage = "L2"
@@ -887,8 +904,11 @@ def main():
             window_tokens = 0
             window_start = time.perf_counter()
 
-        if (args.eval_interval > 0 and (step + 1) % args.eval_interval == 0) or step + 1 == total_steps:
-            # Avoid compiling a second train/eval graph and a partial-batch graph.
+        if (
+            (args.eval_interval > 0 and (step + 1) % args.eval_interval == 0)
+            or step + 1 == end_step
+            or step + 1 == 1830
+        ):            # Avoid compiling a second train/eval graph and a partial-batch graph.
             val_loss = evaluate(raw_model, val_loader, args.eval_sequences, device, dtype)
             print(f"  validation L2 loss: {val_loss:.4f} | ppl {math.exp(min(val_loss, 20)):.2f}")
             log_metrics(args.out_dir, "validation", step=step + 1,
@@ -926,12 +946,36 @@ def main():
             )
             save_checkpoint(latest, raw_model, optimizer, step, states, args, schedule, scaler)
 
-    states = all_loader_states(stage1_loader, decay_l3_loader, decay_l2_loader, val_loader, sampled_builder)
-    final_path = args.out_dir / "final_l3_mix.pt"
-    save_checkpoint(final_path, raw_model, optimizer, total_steps - 1, states, args, schedule, scaler)
+    states = all_loader_states(
+        stage1_loader,
+        decay_l3_loader,
+        decay_l2_loader,
+        val_loader,
+        sampled_builder
+    )
+
+    filename = (
+        "pilot_final.pt"
+        if end_step < total_steps
+        else "final_l3_mix.pt"
+    )
+
+    final_path = args.out_dir / filename
+
+    save_checkpoint(
+        final_path, raw_model, optimizer,
+        end_step - 1, states, args, schedule, scaler
+    )
+
     print(f"saved {final_path}")
-    log_metrics(args.out_dir, "complete", step=total_steps,
-                tokens=total_steps * tokens_per_step, checkpoint=str(final_path))
+
+    log_metrics(
+        args.out_dir,
+        "pilot_complete" if end_step < total_steps else "complete",
+        step=end_step,
+        tokens=end_step * tokens_per_step,
+        checkpoint=str(final_path)
+    )
 
 
 if __name__ == "__main__":

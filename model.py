@@ -34,12 +34,10 @@ class MiniPLEConfig:
 
     n_layers: int = 18
     # Original baseline architecture
-    # d_model: int = 640
-    # d_ff: int = 3_072
+    d_model: int = 640
+    d_ff: int = 3_072
 
     # Combined architecture experiment
-    d_model: int = 704
-    d_ff: int = 3_584
 
     n_heads: int = 8
     n_kv_heads: int = 2
